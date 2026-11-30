@@ -52,7 +52,53 @@ Small business owners across India often manage sales, credit (*udhaar*), custom
 
 ---
 
-## 5. Local Setup & Running Instructions
+## Run SunoDesk with Docker
+
+Run the full React + Vite frontend (`nginx`) and Python FastAPI + LangGraph + SQLite backend in one command with automatic service networking and health checks.
+
+### Prerequisites
+- **Docker** and **Docker Compose v2+** (`docker compose`)
+- Optional: **Ollama** running on your host (`ollama serve`) if you want local LLM enrichment (`docker-compose.yml` connects to `http://host.docker.internal:11434` by default)
+
+### One-Command Startup
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:6000** in your browser.
+- `frontend` (`nginx`) serves the production SunoDesk UI on port `6000` and proxies all `/api/*` requests directly to `http://backend:8010`.
+- `backend` (`uvicorn`) starts on internal port `8010`, waits until `/api/health` is healthy before `frontend` starts, and persists SQLite (`sunodesk.db`) and FAISS indexes in the `sunodesk_data` Docker volume.
+
+### Stopping Containers
+
+```bash
+# Stop and remove containers (preserves SQLite data and downloaded models)
+docker compose down
+
+# Stop containers and wipe persisted Docker volumes
+docker compose down -v
+```
+
+### Configuring Environment Variables
+
+No `.env` file or API keys are required to launch SunoDesk with Docker. To supply optional configuration (such as Supabase or cloud LLM keys):
+
+```bash
+cp .env.example .env
+# Edit .env with your preferred values, then run:
+docker compose up --build
+```
+
+Notice that inside Docker Compose, leaving `OLLAMA_BASE_URL` unset (or set to `http://host.docker.internal:11434`) lets the backend container reach an Ollama instance on the host machine.
+
+### External Dependencies & Limitations in Docker
+- **Offline Speech & TTS Models**: To keep image builds fast, multi-hundred-MB `faster-whisper` and Piper ONNX voice checkpoints are not pre-baked into the image; you can download them inside the app via **Settings -> Offline Model Manager** (persisted in `sunodesk_models`) or use the browser **Web Speech** mode / typed commands immediately.
+- **Local LLM (`Ollama`)**: Not bundled inside the container stack to avoid multi-GB GPU/CPU model downloads during compose startup. When host Ollama is unreachable, SunoDesk's deterministic bilingual engine, atomic SQLite workflows, financial analytics, and FAISS hash-projection RAG continue operating reliably.
+
+---
+
+## 5. Local Setup & Running Instructions (Without Docker)
 
 ### Prerequisites
 - **Node.js 20+** and **npm**
