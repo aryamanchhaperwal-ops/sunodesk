@@ -1,160 +1,137 @@
-# SunoDesk — Offline-First Bilingual Vertical AI Operating System
+# SunoDesk — Multilingual Voice-First AI Business Operating System
 
-> **SunoDesk** is an offline-first, bilingual (English + हिंदी), voice-powered vertical AI operating system for small businesses, kirana stores, local retailers, and wholesalers in India — combining LangGraph multi-agent orchestration, local LLM inference, FAISS RAG, inventory automation, sales & credit ledger management, and financial intelligence.
+> **SunoDesk** is an offline-first, bilingual (**English** + **हिंदी / Hindi** + **Hinglish**), voice-powered AI business operating system built for Indian small businesses, kirana stores, local retailers, and wholesalers.
 
 ---
 
-## 1. Project Introduction
+## 1. Project Overview & Purpose
 
-SunoDesk transforms natural spoken or typed business instructions into atomic, validated financial and operational workflows. Rather than functioning as an isolated chat widget, SunoDesk coordinates specialized AI agents over an authoritative local SQLite ledger, local FAISS semantic retrieval, offline Whisper speech recognition, and offline Piper neural text-to-speech.
+Small business owners across India often manage sales, credit (*udhaar*), customer balances, inventory, supplier orders, and daily expenses in paper notebooks because traditional ERP and accounting software is manual, complex, and English-only.
 
-## 2. Problem Being Solved
+**SunoDesk** replaces manual data entry with a **single unified voice assistant**: a shopkeeper speaks naturally in Hindi, English, or Hinglish, and SunoDesk classifies the request across 10 business domains, coordinates specialized AI agents, updates business ledgers and inventory, and speaks back the confirmation or financial answer in the user's language.
 
-Millions of Indian SMBs, kirana stores, and rural merchants struggle with complex English-only accounting software, unreliable internet connectivity, and fragmented tracking across notebooks for udhaar (credit), inventory, suppliers, and daily expenses. SunoDesk lets owners speak naturally in **English** or **हिंदी (Hindi)** — even completely offline — to run sales, credit, stock replenishment, and financial reporting from one unified workspace.
+---
 
-## 3. Product Features
+## 2. Main Features
 
-- **Unified Bilingual Voice OS (`English`, `हिंदी`, `Auto Detect`)**: Speak or type commands with live waveform metering, editable transcript preview, automatic language detection, and local spoken responses with Play/Pause/Mute controls.
-- **Interconnected Business Operations**:
-  - **Sales & Credit Ledger**: Cash, UPI, and credit sales (`udhaar`) with due dates, automatic payment records, and customer balance updates.
-  - **Inventory Management**: Automatic stock deductions on confirmed sales, stock increases on purchases, low-stock threshold alerts, and margin tracking.
-  - **Customer Profiles & Ledgers**: Full debit/credit ledger histories, credit limit warnings, payment settlement (`UPI`, `Cash`, `Bank Transfer`, `Card`), and disambiguation when multiple customers share a name.
-  - **Procurement & Suppliers**: Supplier directory, payable balances, purchase order history, and AI-driven low-stock replenishment recommendations.
-  - **Invoices & Billing**: Multi-item invoice builder linked to inventory with printable/PDF previews.
-  - **Financial Intelligence**: Grounded daily/weekly/monthly revenue, expenses, receivables, estimated profit, and unusual expense alerts calculated strictly from SQLite.
-  - **AI Agents & Audit Telemetry**: Live LangGraph workflow traces, step execution logs, ACID audit records, and an Offline Model Manager.
+- **Unified Bilingual Voice OS (`Auto Detect`, `English`, `हिंदी`)**:
+  - Automatic Hindi/English language detection (`Auto Detect` default) or manual toggle override.
+  - Speak in Hindi (`Devanagari`) and receive both written and spoken Hindi responses; speak in English and receive English responses.
+  - Supports 10 operational categories from voice: Sales & Credit Sales, Inventory Queries & Stock Updates, Customer Creation, Customer Payments & Ledgers, Categorized Expenses, Low-Stock Procurement & Supplier Orders, Invoice Generation & Retrieval, Financial Intelligence (daily/monthly/total P&L), Consolidated Shop Health Overviews, and Document RAG Q&A.
+- **Full Business Suite**:
+  - **Sales & Credit Ledger**: Cash, UPI, and *udhaar* sales with due dates and payment tracking.
+  - **Inventory Management**: Automatic stock deduction on sales, restocking on purchases/updates, and low-stock alerts.
+  - **Customer Directory & Ledgers**: Customer balances, overdue highlights, payment settlement (`Cash`, `UPI`, `Card`, `Bank Transfer`), and disambiguation prompts.
+  - **Procurement & Suppliers**: Supplier tracking and automated low-stock replenishment orders.
+  - **Expenses & Financial Analytics**: Categorized shop expenses (`Electricity & Utilities`, `Rent`, `Staff`, etc.), Recharts visualizations, and anomaly flags.
+  - **Invoices & Billing**: Itemized invoice generation (`SD-YYYY-NNNN`), printable previews, and duplicate prevention.
+  - **AI Agents & Audit Logs**: Live LangGraph agent telemetry, workflow confirmation history, and ACID audit trail.
 
-## 4. Technical Architecture
+---
 
-- **Frontend**: React 19, TypeScript, Vite 7, Tailwind CSS v4, Lucide icons, Recharts (`src/`).
-- **Primary Backend**: Python 3.11 + FastAPI + Uvicorn on `127.0.0.1:8010`, proxied via Vite `/api/*` (`backend/`).
-- **Authoritative Local Database**: SQLite in WAL mode with foreign keys (`backend/data/sunodesk.db`).
-- **Optional Cloud Layer**: Supabase PostgreSQL + Auth + RLS (`supabase/migrations/001_initial_schema.sql`) and non-blocking `sync_queue` (`backend/sync.py`).
+## 3. Technology Stack
 
-## 5. LangGraph Multi-Agent Architecture
+| Layer | Technologies |
+|---|---|
+| **Frontend (Cloud & Local)** | React 19, TypeScript, Vite 7, Tailwind CSS v4, Lucide Icons, Recharts (`src/`) |
+| **Vercel Serverless Fallback API** | Node.js ESM handlers (`api/health.mjs`, `api/parse-voice.mjs`, `api/assistant.mjs`) + deterministic JS engine (`shared/`) |
+| **Local Multi-Agent Backend** | Python 3.11+, FastAPI, Uvicorn, LangGraph (`StateGraph` + `MemorySaver`), `BusinessTools` (`backend/`) |
+| **Local AI & Voice Models** | Ollama (`llama3.2:1b`, `nomic-embed-text:latest`), `faster-whisper` (`small`/`base`), Piper ONNX TTS (`hi_IN-rohan-medium`, `en_US-lessac-medium`) |
+| **Databases & Retrieval** | Authoritative local SQLite WAL DB (`backend/data/sunodesk.db`), local FAISS vector index (`faiss-cpu`), plus browser Demo Storage / optional Supabase PostgreSQL + Auth + RLS (`supabase/`) |
 
-Implemented in `backend/graph.py` using `langgraph.graph.StateGraph(AgentState)` with `MemorySaver` checkpointing, conditional routing, and confirmation gates:
+---
 
-1. **SupervisorAgent (`supervisor_node`)**: Detects input language, preserves user language preference across `AgentState`, classifies intent (`record_transaction`, `inventory_query`, `financial_query`, `replenishment_check`, `rag_query`), and routes conditionally.
-2. **CustomerAgent (`customer_node`)**: Resolves customers, triggers disambiguation (`clarification_needed`) when multiple matches exist, checks credit limits, and updates ledgers.
-3. **InventoryAgent (`inventory_node`)**: Resolves bilingual product aliases (`rice` / `चावल`, `flour` / `आटा`), answers stock queries, blocks overselling, and flags items below threshold.
-4. **SalesAgent (`sales_node`)**: Validates quantities, prices, payment methods, and due dates, preparing a confirmable `proposed_action` (never mutating SQLite before user confirmation).
-5. **ProcurementAgent (`procurement_node`)**: Scans low-stock items, links suppliers, computes restock quantities and costs from `purchase_price`, and proposes purchase orders.
-6. **FinancialAgent (`financial_node`)**: Calculates all financial summaries deterministically from SQLite records and flags unusual expenses (`>= 2x` average expense).
-7. **KnowledgeRAGAgent (`rag_node`)**: Queries the local FAISS index and returns source-cited answers.
+## 4. Architecture Overview
 
-## 6. Local AI Architecture
+- **Local Full-Stack Mode (`npm run dev`)**:
+  - Vite dev server (`http://localhost:5174`) proxies `/api/*` to FastAPI (`http://127.0.0.1:8010`).
+  - `SupervisorAgent` detects language and routes commands through specialized LangGraph nodes (`CustomerAgent`, `InventoryAgent`, `SalesAgent`, `PaymentAgent`, `ExpenseAgent`, `ProcurementAgent`, `InvoiceAgent`, `FinancialAgent`, `OverviewAgent`, `KnowledgeRAGAgent`) backed by atomic SQLite transactions in `backend/db.py` & `backend/tools.py`.
+- **Cloud Frontend Mode (Vercel)**:
+  - Serves the Vite React SPA (`dist/`) and `/api/health`, `/api/parse-voice`, `/api/assistant` serverless routes (`vercel.json`).
+  - Automatically operates using interactive browser storage (`localStorage` seeded with retail store data) or Supabase Cloud PostgreSQL when `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` are configured, plus browser Web Speech API and deterministic client/serverless parsing.
 
-- **Local LLM Reasoning**: Powered by **Ollama** (`backend/llm.py`, default `llama3.2:1b`, switchable dynamically via the UI Model Manager to any locally pulled Ollama model such as `qwen2.5-coder:7b`).
-- **Deterministic Bilingual Safety Layer**: Critical financial calculations, Devanagari/Hindi number-word parsing (`एक`, `दो`, `पाँच`, `ढाई सौ`, etc.), and missing-field validation run deterministically so small local LLMs never hallucinate figures or customer names.
+---
 
-## 7. Whisper Integration
+## 5. Local Setup & Running Instructions
 
-- **Engine**: `faster-whisper` (CTranslate2 `device="cpu"`, `compute_type="int8"`, `local_files_only=True`) in `backend/voice.py` with `ffmpeg` WAV normalization (`16kHz` mono).
-- **Multilingual Models**: Configured strictly for multilingual checkpoints (`tiny`, `base`, `small`, `large-v3-turbo` — English-only `.en` checkpoints are rejected).
-- **Offline Recording**: Browser `MediaRecorder` (`LocalWhisperRecorder` in `src/services/speechAdapter.ts`) sends recorded audio blobs to `/api/voice/transcribe` with zero cloud calls.
+### Prerequisites
+- **Node.js 20+** and **npm**
+- **Python 3.11+**, **FFmpeg**, and **Ollama** (for the full offline AI + FastAPI backend)
 
-## 8. Hindi and English Support
-
-- **Language Modes**: `English` (default), `हिंदी` (Hindi), and `Auto Detect` (`backend/language.py`).
-- **Script Fidelity**: Hindi voice transcripts render in Devanagari (`\u0900-\u097F`); English transcripts render in Latin script.
-- **Local TTS (`backend/tts.py`)**: Uses **Piper ONNX** (`piper-tts` + `onnxruntime`) with locally stored `hi_IN-rohan-medium.onnx` (Hindi) and `en_US-lessac-medium.onnx` (English) voices.
-- **Indic-TTS & IndicTrans2 Evaluation**: AI4Bharat `Indic-Parler-TTS` (~2.5 GB PyTorch) and `IndicTrans2` (~800 MB+ `transformers`) were evaluated and deferred in favor of fast CPU-friendly Piper ONNX voices and local Ollama + bilingual retail lexicon.
-
-## 9. RAG Architecture
-
-Implemented in `backend/rag.py`:
-1. **Document Ingestion**: Supports `.txt`, `.md`, `.csv`, and `.pdf` (`pypdf`) uploads plus direct text paste, persisted in SQLite `rag_documents`.
-2. **Chunking**: Overlapping fixed-size character chunks (`chunk_size=420`, `overlap=60`).
-3. **Embeddings**: Local Ollama `nomic-embed-text:latest` (`768`-dim normalized vectors), with deterministic offline character-trigram hash-projection fallback if Ollama is stopped.
-4. **Vector Index**: `faiss-cpu` (`faiss.IndexFlatIP` cosine similarity) persisted to `backend/data/rag.faiss` and `backend/data/rag_chunks.json`.
-5. **Grounded Retrieval**: Top-k chunks are assembled as numbered context with similarity scores and source citations (`[1]`, `[2]`).
-
-## 10. SQLite and Vector Database
-
-- **SQLite (`backend/db.py`)**: Authoritative transactional store (`businesses`, `products`, `inventory`, `customers`, `suppliers`, `sales`, `sale_items`, `purchases`, `purchase_items`, `expenses`, `transactions`, `payments`, `customer_ledgers`, `supplier_balances`, `invoices`, `invoice_items`, `reminders`, `workflow_history`, `agent_execution_logs`, `audit_records`, `rag_documents`, `sync_queue`) with `PRAGMA foreign_keys = ON`, WAL mode, `BEGIN IMMEDIATE` ACID rollbacks, and `idempotency_key` duplicate prevention.
-- **FAISS**: Used strictly for semantic retrieval — never as a replacement for relational financial records.
-
-## 11. Supabase Optional Cloud Synchronisation
-
-- Local workflows never block on Supabase or internet connectivity.
-- `SupabaseSyncService` (`backend/sync.py`) detects connectivity (`SUNODESK_OFFLINE=1` supported for offline simulation), maps local tables (`payments` -> `payment_records`), and pushes pending `sync_queue` items idempotently (`Prefer: resolution=merge-duplicates`) when Supabase env vars are configured.
-- SQL schema & RLS policies live in `supabase/migrations/001_initial_schema.sql`.
-
-## 12. Installation Instructions
-
-Prerequisites: **Node.js 20+**, **Python 3.11+**, **FFmpeg**, and **Ollama**.
+### Installation
 
 ```bash
-# 1. Install frontend dependencies
+# 1. Clone repository & install frontend dependencies
 npm install
 
 # 2. Install Python backend dependencies
 pip install -r requirements.txt
 
-# 3. Copy environment template
+# 3. Configure environment variables
 cp .env.example .env
 ```
 
-## 13. Model Download Instructions
-
-Before disconnecting the internet, pull the local models once (they persist on disk and are never re-downloaded on startup):
+### Download Local Offline Models (One-Time Setup)
 
 ```bash
-# 1. Pull Ollama local LLM & embedding model
+# Ollama local LLM + embeddings
 ollama pull llama3.2:1b
 ollama pull nomic-embed-text:latest
 
-# 2. Download multilingual faster-whisper checkpoint (e.g. small or base)
+# Multilingual faster-whisper model
 python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
-
-# 3. Piper Hindi & English TTS voices can be downloaded via the in-app
-#    Settings -> Offline Model Manager UI, or via POST /api/models/download
 ```
 
-## 14. Running Instructions
+Piper Hindi/English ONNX voice models can be downloaded from the in-app **Settings -> Offline Model Manager** or `POST /api/models/download`.
+
+### Run Locally
 
 ```bash
-# Terminal 1: Ensure Ollama daemon is running
+# Terminal 1: Start Ollama runtime
 ollama serve
 
-# Terminal 2: Start both Vite frontend (http://localhost:5174) and Python FastAPI backend (127.0.0.1:8010)
+# Terminal 2: Start Vite frontend (http://localhost:5174) + FastAPI backend (http://127.0.0.1:8010)
 npm run dev
 ```
 
-Or start each service independently:
-
+Or run individually:
 ```bash
-# Backend only
-npm run dev:backend
-
-# Frontend only
-npm run dev:web
+npm run dev:web      # Vite frontend only
+npm run dev:backend  # Python FastAPI backend only
 ```
 
-## 15. Testing Instructions
+### Tests & Verification
 
 ```bash
-# TypeScript static type check
-npm run lint
-
-# Frontend parser & analytics unit tests (Vitest)
-npm test
-
-# Backend offline E2E, LangGraph, SQLite ACID, FAISS RAG, Whisper STT & Piper TTS tests
-npm run test:py
-
-# Production frontend bundle check
-npm run build
+npm run lint     # TypeScript type-checking (tsc --noEmit)
+npm test         # Frontend parser & analytics unit tests (Vitest)
+npm run build    # Production Vite build (dist/)
+python -m pytest -v  # Python FastAPI, LangGraph, SQLite ACID, Whisper & Piper tests
 ```
 
-## 16. Known Limitations
+---
 
-- **Browser Speech API vs Offline Whisper**: Chrome's built-in `Web Speech API` sends audio to Google servers and fails offline; use the **"Offline Whisper"** mode in SunoDesk for 100% offline transcription.
-- **Small Local LLM Arithmetic**: Tiny 1B models (`llama3.2:1b`) can make arithmetic errors on multi-number prompts; SunoDesk prevents this by running all financial calculations deterministically in Python/SQLite.
-- **Database Entity Names**: Stored customer and product names remain in their saved script (not auto-translated) to preserve authoritative ledger integrity.
-- **Cloud Sync**: Live remote synchronization to Supabase `pgvector` and PostgreSQL requires configuring `.env` with valid Supabase credentials and running `supabase/migrations/001_initial_schema.sql`.
+## 6. Environment Variables
 
-## 17. Screenshots
+See `.env.example` for all supported variables:
 
-*Screenshots were not captured in this release environment because headless Chrome remote debugging was unavailable; all frontend routes and backend endpoints were verified via `vite build`, Vitest, Python `unittest`, and live HTTP verification.*
+| Variable | Scope | Purpose |
+|---|---|---|
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_EMBED_MODEL` | Local Backend | Ollama endpoint, chat model, and embedding model |
+| `WHISPER_MODEL` | Local Backend | Multilingual `faster-whisper` checkpoint (`small`, `base`, etc.) |
+| `SUNODESK_OFFLINE` | Local Backend | Set to `1` to force strict offline simulation mode |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Frontend & Backend | Optional Supabase project credentials for cloud persistence & auth |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend Only | Server-side Supabase sync key (never commit or expose in frontend) |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY` | Vercel Serverless / Node API | Optional cloud LLM keys for `/api/parse-voice` and `/api/assistant` |
+
+---
+
+## 7. Current Cloud Deployment Limitations
+
+Deploying the repository to **Vercel** hosts the **React/Vite frontend** and lightweight **Node.js `/api/health`, `/api/parse-voice`, `/api/assistant` functions**, where users can explore the full business UI, interactive demo/Supabase persistence, deterministic bilingual parsing, and Web Speech input.
+
+The following services **run locally only** and are **not hosted inside Vercel serverless functions** unless deployed separately to dedicated compute (e.g., GPU/container VM or Cloud Run + managed DB):
+- **FastAPI + LangGraph Backend (`backend/main.py`)**: Exceeds serverless stateless runtime limits when bundled with ML dependencies (`faster-whisper`, `faiss-cpu`, `piper-tts`).
+- **Ollama Local LLM (`llama3.2:1b`, `nomic-embed-text`)**: Requires local/self-hosted Ollama runtime (`127.0.0.1:11434`).
+- **Offline Whisper STT & Piper TTS**: Local CTranslate2/ONNX binaries and multi-hundred-MB model weights reside on local disk (`backend/models/`).
+- **Local SQLite & FAISS Storage (`backend/data/`)**: Ephemeral serverless filesystems do not persist local `.db` / `.faiss` files across invocations (use Supabase PostgreSQL for cloud persistence).
