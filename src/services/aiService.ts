@@ -135,7 +135,15 @@ export async function orchestrateInstruction(
 export async function confirmWorkflow(
   workflowId: string,
   editedPayload?: ProposedAction
-): Promise<{ ok: boolean; workflow_id: string }> {
+): Promise<{
+  ok: boolean;
+  workflow_id: string;
+  final_response?: string;
+  response_language?: 'en' | 'hi';
+  executed_operations?: string[];
+  invoice?: unknown;
+  snapshot?: BusinessSnapshot;
+}> {
   const res = await fetch(`/api/workflows/${encodeURIComponent(workflowId)}/confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -145,7 +153,15 @@ export async function confirmWorkflow(
     const err = await res.json().catch(() => ({ detail: 'Workflow confirmation failed' }));
     throw new Error(err.detail || 'Workflow confirmation failed');
   }
-  return (await res.json()) as { ok: boolean; workflow_id: string };
+  return (await res.json()) as {
+    ok: boolean;
+    workflow_id: string;
+    final_response?: string;
+    response_language?: 'en' | 'hi';
+    executed_operations?: string[];
+    invoice?: unknown;
+    snapshot?: BusinessSnapshot;
+  };
 }
 
 export async function rejectWorkflow(workflowId: string): Promise<void> {

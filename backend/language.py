@@ -36,19 +36,20 @@ HINDI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 HINDI_BUSINESS_MARKERS = {
     "कितना", "कितनी", "कितने", "स्टॉक", "बचा", "बकाया", "ग्राहक", "ग्राहकों",
-    "बिक्री", "बेचना", "बेचा", "दर्ज", "खर्च", "खर्चा", "उधार", "रुपये", "रुपए",
+    "बिक्री", "बेचना", "बेचने", "बेच", "बेचा", "दर्ज", "खर्च", "खर्चा", "उधार", "रुपये", "रुपए",
     "चावल", "आटा", "तेल", "दाल", "चीनी", "चाय", "खरीद", "मिला", "पैसा", "पैसे",
-    "kitna", "kitni", "bakaya", "baaki", "udhaar", "kharcha", "becha", "chawal",
+    "भुगतान", "बिल", "इनवॉइस", "ऑर्डर", "दुकान", "जांच", "ध्यान", "महीने", "खाता",
+    "kitna", "kitni", "bakaya", "baaki", "udhaar", "kharcha", "becha", "chawal", "bhugtan",
 }
 
 
 def normalize_language_mode(lang: Optional[str]) -> LanguageMode:
-    val = (lang or "en").strip().lower()
+    val = (lang or "auto").strip().lower()
     if val in ("hi", "hi-in", "hindi"):
         return "hi"
-    if val in ("auto", "hinglish"):
-        return "auto"
-    return "en"
+    if val in ("en", "en-in", "english"):
+        return "en"
+    return "auto"
 
 
 def detect_language(text: str, whisper_detected_lang: Optional[str] = None) -> CanonicalLang:

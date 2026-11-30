@@ -257,6 +257,17 @@ export interface ProposedAction {
   description: string;
   voiceTranscript?: string;
   voiceLanguage?: string;
+  responseLanguage?: 'en' | 'hi';
+  productId?: string | null;
+  productName?: string;
+  unit?: string;
+  currentStock?: number;
+  deltaQuantity?: number | null;
+  stockQuantity?: number | null;
+  status?: PaymentStatus | 'draft';
+  skipTransaction?: boolean;
+  generateInvoice?: boolean;
+  notes?: string;
   warnings?: string[];
 }
 

@@ -46,7 +46,7 @@ app.add_middleware(
 
 class OrchestrateRequest(BaseModel):
     instruction: str
-    language: str = "en"
+    language: str = "auto"
     selected_customer_id: Optional[str] = None
     whisper_detected_lang: Optional[str] = None
 
@@ -117,10 +117,11 @@ def orchestrate(req: OrchestrateRequest) -> Dict[str, Any]:
 @app.post("/api/workflows/{workflow_id}/confirm")
 def confirm_workflow(workflow_id: str, req: Optional[ConfirmWorkflowRequest] = None) -> Dict[str, Any]:
     try:
-        return orchestrator.confirm_workflow(
+        res = orchestrator.confirm_workflow(
             workflow_id=workflow_id,
             edited_payload=req.edited_payload if req else None,
         )
+        return {**res, "snapshot": db.get_snapshot()}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -257,7 +258,7 @@ def rag_rebuild() -> Dict[str, Any]:
 @app.post("/api/voice/transcribe")
 async def voice_transcribe(
     audio: UploadFile = File(...),
-    language: str = Form("en"),
+    language: str = Form("auto"),
 ) -> Dict[str, Any]:
     audio_bytes = await audio.read()
     if not audio_bytes:
@@ -323,7 +324,7 @@ def run_sync(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
 def legacy_parse_voice(body: Dict[str, Any]) -> Dict[str, Any]:
     transcript = body.get("transcript", "")
     snap = db.get_snapshot()
-    parsed = parse_instruction_deterministic(transcript, snap["customers"], snap["products"])
+    parsed = parse_instruction_deterministic(transcript, snap["customers"], snap["products"], suppliers=snap.get("suppliers", []))
     tx_type = parsed.get("transactionType", "sale")
     return {
         "intent": "analytics_query" if parsed.get("intent") in ("financial_query", "rag_query") else "record_transaction",

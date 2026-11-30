@@ -54,35 +54,39 @@ interface VoiceEnginePanelProps {
 
 const SAMPLE_PROMPTS: Array<{ label: string; text: string }> = [
   {
-    label: 'EN Sale (Rice ₹250)',
-    text: 'Record a sale of two kilograms of rice for ₹250.',
+    label: 'HI उधार बिक्री (राहुल)',
+    text: 'राहुल को दो किलो चावल और एक किलो आटा 250 रुपये में उधार बेचने का रिकॉर्ड बनाओ।',
   },
   {
-    label: 'HI बिक्री (चावल ₹250)',
-    text: '250 रुपये में दो किलो चावल की बिक्री दर्ज करो।',
+    label: 'EN Cash Sale',
+    text: 'Record a cash sale of 3 kg Refined Sugar for ₹135.',
   },
   {
-    label: 'EN Stock Check',
-    text: 'How much stock of rice is remaining?',
+    label: 'Add Customer',
+    text: 'Add a new customer named Vikram Singh with phone number 9876543210.',
   },
   {
-    label: 'HI स्टॉक जाँच',
-    text: 'चावल का कितना स्टॉक बचा है?',
+    label: 'HI स्टॉक अपडेट',
+    text: 'चावल का स्टॉक 20 किलो बढ़ा दो।',
   },
   {
-    label: 'EN Receivables',
-    text: 'How much money do my customers owe me?',
+    label: 'HI भुगतान दर्ज',
+    text: 'राहुल को 250 रुपये का भुगतान दर्ज करो।',
   },
   {
-    label: 'HI बकाया राशि',
-    text: 'मेरे ग्राहकों पर कितना पैसा बकाया है?',
+    label: 'HI बिजली खर्च',
+    text: 'आज बिजली के लिए 1200 रुपये का खर्च दर्ज करो।',
+  },
+  {
+    label: 'Shop Overview',
+    text: 'मेरे दुकान की स्थिति बताओ और किन बातों पर ध्यान देना चाहिए?',
   },
 ];
 
 const LANGUAGE_OPTIONS: Array<{ id: VoiceLanguage; label: string }> = [
+  { id: 'auto', label: 'Auto Detect' },
   { id: 'en', label: 'English' },
   { id: 'hi', label: 'हिंदी' },
-  { id: 'auto', label: 'Auto Detect' },
 ];
 
 export function VoiceEnginePanel({
@@ -194,8 +198,8 @@ export function VoiceEnginePanel({
 
   function syncEditableFields(action: ProposedAction) {
     setEditType(action.type || 'sale');
-    setEditAmount(action.amount !== undefined ? String(action.amount) : '');
-    setEditCustomer(action.customerName || '');
+    setEditAmount(action.amount !== undefined ? String(action.amount) : '0');
+    setEditCustomer(action.customerName || action.supplierName || '');
     setEditDescription(action.description || '');
     setEditDueDate(action.dueDate || '');
   }
@@ -314,8 +318,10 @@ export function VoiceEnginePanel({
 
   async function handleConfirmWorkflow() {
     if (!orchestration?.proposed_action) return;
-    const parsedAmount = Number(editAmount);
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    const action = orchestration.proposed_action;
+    const isStockUpdate = action.workflowType === 'update_inventory';
+    const parsedAmount = Number(editAmount || 0);
+    if (!isStockUpdate && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)) {
       setSpeechError('Please enter a valid amount greater than ₹0.');
       return;
     }
@@ -323,12 +329,13 @@ export function VoiceEnginePanel({
     setSpeechError(null);
     setIsSaving(true);
     try {
-      const action = orchestration.proposed_action;
+      const editableTxTypes = ['sale', 'credit_sale', 'purchase', 'expense', 'payment_received'];
       const editedPayload: ProposedAction = {
         ...action,
+        workflowType: editableTxTypes.includes(action.workflowType) ? editType : action.workflowType,
         type: editType,
-        amount: parsedAmount,
-        customerName: editCustomer.trim() || null,
+        amount: isStockUpdate ? Math.max(0, parsedAmount) : parsedAmount,
+        customerName: editCustomer.trim() || action.customerName || null,
         description: editDescription.trim() || action.description,
         paymentStatus: editType === 'credit_sale' ? 'pending' : 'paid',
         dueDate: editDueDate.trim() || null,
@@ -336,8 +343,20 @@ export function VoiceEnginePanel({
         voiceLanguage: language,
       };
 
+      let confirmedFinalMsg: string | undefined;
+      let confirmedOps: string[] = [];
+      let respLang: 'en' | 'hi' =
+        action.responseLanguage ||
+        orchestration.response_language ||
+        (language === 'hi' ? 'hi' : 'en');
+
       if (orchestration.thread_id !== 'fallback') {
-        await confirmWorkflow(orchestration.workflow_id, editedPayload);
+        const confirmRes = await confirmWorkflow(orchestration.workflow_id, editedPayload);
+        confirmedFinalMsg = confirmRes.final_response;
+        confirmedOps = confirmRes.executed_operations || [];
+        if (confirmRes.response_language) {
+          respLang = confirmRes.response_language;
+        }
         await onWorkflowCommitted?.();
       } else {
         await onConfirmTransaction({
@@ -357,15 +376,30 @@ export function VoiceEnginePanel({
         });
       }
 
-      const respLang = orchestration.response_language || (language === 'hi' ? 'hi' : 'en');
+      const doneMsg =
+        confirmedFinalMsg ||
+        (respLang === 'hi'
+          ? 'कार्यवाही सफलतापूर्वक पूरी और सेव हो गई है।'
+          : 'Workflow executed and saved successfully.');
+
       if (ttsEnabled) {
-        const doneMsg =
-          respLang === 'hi'
-            ? `लेन-देन सफलतापूर्वक सेव हो गया है।`
-            : `Transaction saved successfully.`;
         void speakResponse(doneMsg, respLang);
       }
-      setOrchestration(null);
+
+      setOrchestration({
+        ...orchestration,
+        status: 'answered',
+        response_language: respLang,
+        final_response: doneMsg,
+        proposed_action: null,
+        metrics_used:
+          confirmedOps.length > 0
+            ? confirmedOps.map((op, i) => ({
+                label: respLang === 'hi' ? `अपडेट ${i + 1}` : `Step ${i + 1}`,
+                value: op,
+              }))
+            : orchestration.metrics_used,
+      });
       setTranscript('');
     } catch (err) {
       setSpeechError(err instanceof Error ? err.message : 'Workflow execution failed.');
@@ -786,11 +820,11 @@ export function VoiceEnginePanel({
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Amount (₹) *
+                      {orchestration.proposed_action.workflowType === 'update_inventory' ? 'Est. Value (₹)' : 'Amount (₹) *'}
                     </label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
                       step="any"
                       value={editAmount}
                       onChange={(e) => setEditAmount(e.target.value)}

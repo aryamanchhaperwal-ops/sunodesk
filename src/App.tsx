@@ -71,7 +71,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
 export function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [language, setLanguage] = useState<VoiceLanguage>('en');
+  const [language, setLanguage] = useState<VoiceLanguage>('auto');
   const [mode, setMode] = useState<StorageMode>('local-sqlite');
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [health, setHealth] = useState<SystemHealth | null>(null);
@@ -96,48 +96,53 @@ export function App() {
     return h;
   }, []);
 
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const h = await refreshHealth();
-      if (h?.sqlite?.ready) {
-        setMode('local-sqlite');
-        const localSnap = await loadSnapshot('local-sqlite');
-        setSnapshot(localSnap);
-        setLoading(false);
-        return;
-      }
-
-      if (isSupabaseConfigured && supabase) {
-        const { data } = await supabase.auth.getSession();
-        const sessionUser = data.session?.user;
-        if (sessionUser) {
-          setMode('supabase');
-          setUserEmail(sessionUser.email || null);
-          const dataSnapshot = await loadSnapshot('supabase', sessionUser.id);
-          setSnapshot(dataSnapshot);
+  const refreshData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setLoadError(null);
+      try {
+        const h = await refreshHealth();
+        if (h?.sqlite?.ready) {
+          setMode('local-sqlite');
+          const localSnap = await loadSnapshot('local-sqlite');
+          setSnapshot(localSnap);
           setLoading(false);
           return;
         }
+
+        if (isSupabaseConfigured && supabase) {
+          const { data } = await supabase.auth.getSession();
+          const sessionUser = data.session?.user;
+          if (sessionUser) {
+            setMode('supabase');
+            setUserEmail(sessionUser.email || null);
+            const dataSnapshot = await loadSnapshot('supabase', sessionUser.id);
+            setSnapshot(dataSnapshot);
+            setLoading(false);
+            return;
+          }
+        }
+        setMode('demo');
+        setUserEmail(null);
+        const demoSnapshot = await loadSnapshot('demo');
+        setSnapshot(demoSnapshot);
+      } catch (err) {
+        if (!silent) {
+          setLoadError(err instanceof Error ? err.message : 'Failed to load business data.');
+        }
+      } finally {
+        setLoading(false);
       }
-      setMode('demo');
-      setUserEmail(null);
-      const demoSnapshot = await loadSnapshot('demo');
-      setSnapshot(demoSnapshot);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load business data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshHealth]);
+    },
+    [refreshHealth]
+  );
 
   useEffect(() => {
     void refreshData();
   }, [refreshData]);
 
   async function handleWorkflowCommitted() {
-    await refreshData();
+    await refreshData(true);
     notify(
       'success',
       'Workflow Committed',

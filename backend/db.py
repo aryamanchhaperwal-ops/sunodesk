@@ -862,6 +862,20 @@ class Database:
                     ),
                 )
 
+    def update_workflow_status(self, workflow_id: str, status: str, final_response: Optional[str] = None) -> None:
+        ts = now_iso()
+        with self.transaction() as conn:
+            if final_response is not None:
+                conn.execute(
+                    "UPDATE workflow_history SET status = ?, final_response = ?, updated_at = ? WHERE id = ?",
+                    (status, final_response, ts, workflow_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE workflow_history SET status = ?, updated_at = ? WHERE id = ?",
+                    (status, ts, workflow_id),
+                )
+
     # ------------------------------------------------------------------
     # Transactional Business Mutations (ACID SQLite)
     # ------------------------------------------------------------------
@@ -1076,11 +1090,29 @@ class Database:
             elif tx_type == "purchase":
                 purchase_id = new_id("pur")
                 sup_id = payload.get("supplierId")
-                sup_name = payload.get("supplierName") or "Local Wholesale Supplier"
+                sup_name = (payload.get("supplierName") or "").strip() or "Local Wholesale Supplier"
                 if sup_id:
                     srow = conn.execute("SELECT * FROM suppliers WHERE id = ?", (sup_id,)).fetchone()
                     if srow:
                         sup_name = srow["name"]
+                elif sup_name != "Local Wholesale Supplier":
+                    srow = conn.execute(
+                        "SELECT * FROM suppliers WHERE business_id = ? AND (lower(name) = lower(?) OR lower(name) LIKE lower(?))",
+                        (biz_id, sup_name, f"%{sup_name}%"),
+                    ).fetchone()
+                    if srow:
+                        sup_id = srow["id"]
+                        sup_name = srow["name"]
+                    else:
+                        sup_id = new_id("sup")
+                        conn.execute(
+                            """
+                            INSERT INTO suppliers (id, business_id, name, phone, category, address, outstanding_balance, notes, is_demo, created_at, updated_at)
+                            VALUES (?, ?, ?, '', 'Wholesale', '', 0, 'Created from voice procurement', 0, ?, ?)
+                            """,
+                            (sup_id, biz_id, sup_name, ts, ts),
+                        )
+                        self._write_audit(conn, biz_id, workflow_id, "ProcurementAgent", "create_supplier", "supplier", sup_id, None, {"name": sup_name})
                 conn.execute(
                     """
                     INSERT INTO purchases (id, business_id, supplier_id, supplier_name, total_amount, payment_status, notes, workflow_id, is_demo, created_at)
@@ -1346,14 +1378,31 @@ class Database:
     def create_invoice(self, payload: Dict[str, Any]) -> str:
         ts = now_iso()
         items = payload.get("items") or []
+        if not items:
+            raise ValueError("Invoice must contain at least one line item.")
         subtotal = sum(float(it["quantity"]) * float(it["unitPrice"]) for it in items)
         tax_pct = float(payload.get("taxPercent") or 0)
         tax_amount = round(subtotal * tax_pct / 100.0, 2)
         total_amount = round(subtotal + tax_amount, 2)
         status = payload.get("status", "pending")
+        skip_txn = bool(payload.get("skipTransaction", False))
 
         with self.transaction() as conn:
             biz_id = conn.execute("SELECT id FROM businesses LIMIT 1").fetchone()["id"]
+            # Duplicate invoice prevention for same customer + exact total on same issue date
+            existing_dup = conn.execute(
+                """
+                SELECT id, invoice_number FROM invoices
+                WHERE business_id = ? AND lower(customer_name) = lower(?) AND abs(total_amount - ?) < 0.01 AND issue_date = ?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (biz_id, payload["customerName"].strip(), total_amount, today_ymd()),
+            ).fetchone()
+            if existing_dup and not payload.get("allowDuplicate"):
+                raise ValueError(
+                    f"Duplicate invoice prevented: {existing_dup['invoice_number']} for {payload['customerName'].strip()} (₹{total_amount:,.2f}) already exists today."
+                )
+
             inv_count = conn.execute("SELECT COUNT(*) FROM invoices WHERE business_id = ?", (biz_id,)).fetchone()[0]
             inv_num = f"SD-{datetime.now().year}-{1001 + inv_count}"
             inv_id = new_id("inv")
@@ -1370,8 +1419,9 @@ class Database:
                     "INSERT INTO invoice_items (id, invoice_id, product_id, description, quantity, unit_price, line_total) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (new_id("item"), inv_id, it.get("productId"), it["description"], float(it["quantity"]), float(it["unitPrice"]), line_total),
                 )
+            self._write_audit(conn, biz_id, payload.get("workflowId"), "InvoiceAgent", "generate_invoice", "invoice", inv_id, None, {"invoice_number": inv_num, "total_amount": total_amount})
 
-        if status != "draft":
+        if status != "draft" and not skip_txn:
             self.execute_transaction_workflow(
                 {
                     "type": "sale" if status == "paid" else "credit_sale",
