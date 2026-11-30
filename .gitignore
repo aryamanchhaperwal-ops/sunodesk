@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+tsconfig.tsbuildinfo
+__pycache__/
+*.pyc
+.venv/
+venv/
+backend/data/
+backend/models/

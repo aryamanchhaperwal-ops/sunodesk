@@ -1,0 +1,40 @@
+{
+  "name": "sunodesk",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "SunoDesk — Multilingual Voice-First AI Business Management SaaS for Indian SMBs",
+  "scripts": {
+    "dev": "concurrently -k -n WEB,PY_AI -c cyan,blue \"vite\" \"python -m uvicorn backend.main:app --host 127.0.0.1 --port 8010\"",
+    "dev:web": "vite",
+    "dev:backend": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8010",
+    "dev:node-api": "node server/index.mjs",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:py": "python -m unittest discover -s tests -p \"test_*.py\" -v",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.0.9",
+    "typescript": "~5.7.2",
+    "vitest": "^3.0.7"
+  }
+}
