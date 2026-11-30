@@ -66,8 +66,9 @@ Run the full React + Vite frontend (`nginx`) and Python FastAPI + LangGraph + SQ
 docker compose up --build
 ```
 
-Then open **http://localhost:6000** in your browser.
-- `frontend` (`nginx`) serves the production SunoDesk UI on port `6000` and proxies all `/api/*` requests directly to `http://backend:8010`.
+Then open **http://localhost:3000** (or **http://localhost:6000**).
+- Note on port `6000`: Chrome, Edge, and Firefox block TCP port `6000` (`ERR_UNSAFE_PORT` — legacy X11 port range `6000–6063`) with *"This site can't be reached"* unless launched with `--explicitly-allowed-ports=6000`. Port `3000` maps to the exact same `frontend` container so any browser opens SunoDesk immediately, while port `6000` also remains exposed and serves HTTP `200 OK`.
+- `frontend` (`nginx`) serves the production SunoDesk UI on container port `80` (mapped to host ports `6000` and `3000`) and proxies all `/api/*` requests directly to `http://backend:8010`.
 - `backend` (`uvicorn`) starts on internal port `8010`, waits until `/api/health` is healthy before `frontend` starts, and persists SQLite (`sunodesk.db`) and FAISS indexes in the `sunodesk_data` Docker volume.
 
 ### Stopping Containers
